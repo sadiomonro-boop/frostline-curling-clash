@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frostline Curling Clash</title><link rel="stylesheet" href="src/style.css"></head>
+<body>
+<main id="app">
+<header id="topbar"><div><h1>FROSTLINE <span>CURLING CLASH</span></h1><p>Draw • Guard • Takeout • Sweep the line home</p></div>
+<div id="controls">
+<label>Mode <select id="mode"><option value="ai">Vs AI</option><option value="hotseat">2 Players</option><option value="practice">Practice</option></select></label>
+<label>Ends <select id="ends"><option>4</option><option selected>8</option><option>10</option></select></label>
+<label>AI <select id="difficulty"><option value="0">Club</option><option value="1" selected>Pro</option><option value="2">World</option></select></label>
+<button id="newMatch">New Match</button><button id="pauseBtn">Pause</button><button id="speedBtn">Speed 1×</button><button id="muteBtn">Sound On</button>
+</div></header>
+<section id="stage"><canvas id="rink" width="1280" height="560"></canvas>
+<div id="banner"></div></section>
+<footer id="help"><b>Aim</b> mouse / ← → &nbsp; <b>Weight</b> W/S &nbsp; <b>Curl</b> Q/E (in-turn / out-turn) &nbsp; <b>Release</b> Space &nbsp; <b>Sweep</b> hold mouse or Shift while the stone runs — sweeping straightens the line &nbsp; <b>Pause</b> P &nbsp; <b>Mute</b> M</footer>
+</main>
+<script type="module" src="src/main.js"></script>
+</body></html>
