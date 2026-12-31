@@ -1,7 +1,7 @@
 // Frostline sheet geometry, teams and tuning constants.
 export const SHEET = { width: 1280, height: 560, hackX: 150, centreY: 280,
   houseX: 1050, houseR: [118, 84, 50, 18], hogNearX: 300, hogFarX: 880,
-  backX: 1188, teeX: 1050, stoneR: 17, top: 58, bottom: 502 };
+  backX: 1188, teeX: 1050, stoneR: 19, top: 58, bottom: 502 };
 export const TEAMS = [
   { name: "Amber", short: "AMB", colour: "#f59e0b", dark: "#92400e", light: "#fde68a" },
   { name: "Teal", short: "TEA", colour: "#0e7490", dark: "#164e63", light: "#a5f3fc" }];

@@ -17,6 +17,13 @@ function drawIce(ctx, time) {
   g.addColorStop(0, "#cfeaf7"); g.addColorStop(0.5, "#eef9ff"); g.addColorStop(1, "#d3ecf8");
   ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 560);
   ctx.fillStyle = "#0b2a42"; ctx.fillRect(0, 0, 1280, 46); ctx.fillRect(0, 514, 1280, 46);
+  ctx.fillStyle = "rgba(11,42,66,0.55)"; ctx.font = "900 16px Arial"; ctx.textAlign = "center";
+  ctx.fillText("FROSTLINE ARENA", 545, 84);
+  // Pebbled ice: thousands of deterministic frost dots + lane shading.
+  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  for (let i = 0; i < 900; i++) { const x = (i * 137 + 29) % 1240 + 20, y = 64 + ((i * 89 + 13) % 432);
+    ctx.fillRect(x, y, 2, 2); }
+  ctx.fillStyle = "rgba(56,150,205,0.07)"; ctx.fillRect(24, 58, 1232, 74); ctx.fillRect(24, 428, 1232, 74);
   ctx.fillStyle = "#ffffff22";
   for (let i = 0; i < 130; i++) {
     const x = (i * 173 + 41) % 1280, y = 56 + ((i * 97 + 23) % 448);
@@ -57,20 +64,25 @@ function drawHouse(ctx) {
   });
   ctx.beginPath(); ctx.arc(SHEET.houseX, SHEET.centreY, 7, 0, 7);
   ctx.fillStyle = "#111827"; ctx.fill();
-  ctx.fillStyle = "#ffffff"; ctx.font = "bold 13px Arial"; ctx.textAlign = "center";
+  ctx.fillStyle = "#0f2a42"; ctx.font = "900 14px Arial"; ctx.textAlign = "center";
   ctx.fillText("BUTTON", SHEET.houseX, SHEET.centreY - SHEET.houseR[0] - 10);
 }
 function drawBrushTrails(ctx, state) {
   for (const trail of state.brushTrails) {
-    ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = 22; ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(255,255,255,0.98)"; ctx.lineWidth = 34; ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.beginPath();
     trail.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
     ctx.stroke();
-    ctx.strokeStyle = "rgba(125,190,220,0.55)"; ctx.lineWidth = 5; ctx.stroke();
+    ctx.strokeStyle = "rgba(125,190,220,0.8)"; ctx.lineWidth = 3; ctx.stroke();
+    // Brush chevrons stamped along the swept path so the trail reads as sweeping.
+    ctx.strokeStyle = "rgba(14,116,144,0.35)"; ctx.lineWidth = 2.5;
+    for (let i = 0; i < trail.length - 1; i++) for (let t = 0.15; t < 1; t += 0.22) {
+      const x = trail[i].x + (trail[i+1].x - trail[i].x) * t, y = trail[i].y + (trail[i+1].y - trail[i].y) * t;
+      line(ctx, x - 7, y - 8, x + 2, y); line(ctx, x - 7, y + 8, x + 2, y); }
   }
   for (const s of state.match.stones) {
     if (s.trail.length < 2) continue;
-    ctx.strokeStyle = TEAMS[s.team].colour + "66"; ctx.lineWidth = 4;
+    ctx.strokeStyle = TEAMS[s.team].colour + "88"; ctx.lineWidth = 6; ctx.lineCap = "round";
     ctx.beginPath(); s.trail.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
   }
 }
@@ -100,7 +112,12 @@ export function drawStone(ctx, stone, time = 0) {
   g.addColorStop(0, "#f8fafc"); g.addColorStop(0.55, "#cbd5e1"); g.addColorStop(1, "#64748b");
   ctx.beginPath(); ctx.arc(stone.x, stone.y, SHEET.stoneR, 0, 7); ctx.fillStyle = g; ctx.fill();
   ctx.strokeStyle = "#334155"; ctx.lineWidth = 2; ctx.stroke();
-  ctx.beginPath(); ctx.arc(stone.x, stone.y, 10.5, 0, 7);
+  ctx.fillStyle = "rgba(51,65,85,0.5)";
+  for (let i = 0; i < 14; i++) { const a = i * 2.4 + stone.id, r = 6 + (i % 4) * 3.4;
+    ctx.fillRect(stone.x + Math.cos(a) * r, stone.y + Math.sin(a) * r, 2, 2); }
+  ctx.beginPath(); ctx.arc(stone.x, stone.y, SHEET.stoneR - 2.5, 0, 7);
+  ctx.strokeStyle = TEAMS[stone.team].colour; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.arc(stone.x, stone.y, 11.5, 0, 7);
   ctx.fillStyle = TEAMS[stone.team].colour; ctx.fill();
   ctx.strokeStyle = TEAMS[stone.team].dark; ctx.stroke();
   const a = stone.spin * 2 + stone.x / 46;
@@ -114,12 +131,14 @@ function person(ctx, x, y, colour, lean, brushAngle) {
   ctx.fillStyle = "rgba(15,45,70,0.25)"; ctx.fill();
   ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 6; ctx.lineCap = "round";
   line(ctx, x, y + 8, x - 11, y + 24); line(ctx, x, y + 8, x + 12 + lean, y + 24);
-  ctx.fillStyle = colour; ctx.beginPath(); ctx.ellipse(x, y, 12, 16, lean * 0.03, 0, 7); ctx.fill();
+  ctx.fillStyle = colour; ctx.beginPath(); ctx.ellipse(x, y, 14, 18, lean * 0.03, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillRect(x - 13, y - 3, 26, 5);
   ctx.beginPath(); ctx.arc(x + lean, y - 19, 8, 0, 7); ctx.fillStyle = "#f2c49b"; ctx.fill();
   ctx.beginPath(); ctx.arc(x + lean, y - 22, 8, Math.PI, 7); ctx.fillStyle = colour; ctx.fill();
   const bx = x + Math.cos(brushAngle) * 42, by = y + 18 + Math.sin(brushAngle) * 20;
   ctx.strokeStyle = "#92400e"; ctx.lineWidth = 4; line(ctx, x + 8, y + 4, bx, by);
-  ctx.fillStyle = "#facc15"; ctx.fillRect(bx - 13, by - 5, 26, 10);
+  ctx.fillStyle = "#facc15"; ctx.strokeStyle = "#92400e"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(bx - 16, by - 6, 32, 12, 4); ctx.fill(); ctx.stroke();
 }
 function drawThrower(ctx, state, time) {
   const team = state.currentTeam, bob = Math.sin(time / 240) * 2;
@@ -131,11 +150,15 @@ function drawSweepers(ctx, state, time) {
   const s = state.activeStone, wig = Math.sin(time / 55) * 10;
   const speed = Math.hypot(s.vx, s.vy);
   if (speed < 8) return;
-  person(ctx, s.x + 34, s.y - 44, TEAMS[s.team].colour, wig * 0.4, 2.5 + wig * 0.02);
-  person(ctx, s.x + 34, s.y + 44, TEAMS[s.team].dark, -wig * 0.4, -2.5 - wig * 0.02);
+  person(ctx, s.x + 56, s.y - 54, TEAMS[s.team].colour, wig * 0.4, 2.5 + wig * 0.02);
+  person(ctx, s.x + 56, s.y + 54, TEAMS[s.team].dark, -wig * 0.4, -2.5 - wig * 0.02);
   if (state.sweeping) {
     ctx.fillStyle = "#b45309"; ctx.font = "900 22px Arial"; ctx.textAlign = "center";
-    ctx.fillText("SWEEP! SWEEP!", s.x + 40, s.y - 82);
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    for (let i = 0; i < 26; i++) { const a = i * 2.39 + time / 90;
+      ctx.beginPath(); ctx.arc(s.x + 34 + Math.cos(a) * (22 + i % 18), s.y + Math.sin(a) * 46, 2.6, 0, 7); ctx.fill(); }
+    ctx.fillStyle = "#b45309"; ctx.font = "900 22px Arial"; ctx.textAlign = "center";
+    ctx.fillText("SWEEP! SWEEP!", s.x + 56, s.y - 96);
   }
 }
 function drawParticles(ctx, state) {
@@ -157,7 +180,7 @@ function drawHud(ctx, state) {
   ctx.fillStyle = TEAMS[0].light; ctx.fillText("● Amber " + m.scores[0], 170, 35);
   ctx.fillStyle = TEAMS[1].light; ctx.fillText("● Teal " + m.scores[1], 310, 35);
   ctx.fillStyle = "#fde68a"; ctx.font = "bold 17px Arial";
-  ctx.fillText("🔨 Hammer: " + TEAMS[m.hammer].name, 438, 35);
+  ctx.fillText("HAMMER: " + TEAMS[m.hammer].name, 438, 35);
   panel(ctx, 676, 8, 586, 38);
   ctx.fillStyle = "#fff"; ctx.font = "bold 17px Arial";
   const lying = count.team < 0 ? "House empty" : TEAMS[count.team].name + " lying " + count.count;

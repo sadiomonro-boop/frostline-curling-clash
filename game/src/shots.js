@@ -20,8 +20,8 @@ export function showcaseScene(match, kind) {
     placedStone(0, 7, SHEET.houseX - 38, SHEET.centreY + 92, 0.8)];
   match.message = "End 6 — Amber lying 1, hammer with Amber";
   if (kind === 3) {
-    const runner = placedStone(0, 8, 690, 330, 1.0);
-    runner.vx = 390; runner.vy = -48; runner.moving = true;
+    const runner = placedStone(0, 8, 600, 336, 1.0);
+    runner.vx = 330; runner.vy = -40; runner.moving = true;
     match.stones.push(runner); match.thrown = [6, 5];
     match.message = "Sweeping hard — the line straightens, takeout on!";
     return runner;

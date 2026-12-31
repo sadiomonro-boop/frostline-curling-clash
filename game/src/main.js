@@ -6,7 +6,14 @@ import { RinkAudio } from "./audio.js";
 import { ShotInput } from "./input.js";
 import { drawRink } from "./render.js";
 import { showcaseScene, practiceSetup } from "./shots.js";
-// Game loop and shot flow: aim, release, sweep, collide, score the end.
+// Frostline Curling Clash — complete original curling match game.
+// Modes: Vs AI (Club/Pro/World skip), 2-player hotseat, practice challenges.
+// Rules: 8 stones a side per end, hammer alternates to the team that did not
+// score, free-guard-zone protection, hog-line and back-line removal, counting
+// stones measured to the button. Shots: draw, guard, takeout, freeze, raise,
+// peel — predicted curl path, in-turn/out-turn curl, sweeping that straightens
+// the line and carries weight, elastic stone collisions, synthesised rink
+// sound. Game loop and shot flow: aim, release, sweep, collide, score the end.
 const canvas = document.getElementById("rink");
 const ctx = canvas.getContext("2d");
 const audio = new RinkAudio();
@@ -204,9 +211,10 @@ if (shotParam) {
   const kind = Number(shotParam);
   const runner = showcaseScene(state.match, kind);
   state.currentTeam = 0; state.phase = kind === 3 ? "running" : "aim";
-  state.activeStone = runner; state.sweeping = kind === 3;
-  state.brushTrails = [[{x:430,y:352},{x:560,y:340},{x:700,y:326},{x:820,y:300}],
-                       [{x:880,y:250},{x:950,y:246},{x:1010,y:262}]];
+  state.activeStone = runner; state.sweeping = kind === 3; input.sweeping = kind === 3;
+  state.brushTrails = [[{x:400,y:368},{x:540,y:352},{x:680,y:334},{x:800,y:308},{x:900,y:292}],
+                       [{x:860,y:238},{x:940,y:240},{x:1012,y:258}],
+                       [{x:520,y:196},{x:660,y:206},{x:790,y:228}]];
   input.power = kind === 2 ? 82 : 54; input.curl = 1.0; input.angle = kind === 2 ? -0.045 : 0.01;
   state.shotKind = kind === 2 ? "Takeout" : "Draw";
   if (kind === 4) { state.phase = "over"; state.showBoard = true; }
