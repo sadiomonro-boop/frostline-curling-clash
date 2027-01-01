@@ -1,8 +1,10 @@
 import { SHEET, TEAMS, weightLabel } from "./config.js";
 import { countingStones, stonesLeft } from "./match.js";
+import { claimCounts } from "./claims.js";
 // Top-down rink rendering: ice, house, stones, sweepers, HUD and scoreboard.
 export function drawRink(ctx, state, time) {
-  drawIce(ctx, time); drawLines(ctx); drawHouse(ctx);
+  drawIce(ctx, time); drawClaims(ctx, state); drawLines(ctx); drawHouse(ctx);
+  drawDrillTarget(ctx, state);
   drawBrushTrails(ctx, state);
   if (state.phase === "aim" && state.showAim) drawAim(ctx, state);
   for (const s of state.match.stones) if (!s.removed) drawStone(ctx, s, time);
@@ -18,7 +20,10 @@ function drawIce(ctx, time) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 560);
   ctx.fillStyle = "#0b2a42"; ctx.fillRect(0, 0, 1280, 46); ctx.fillRect(0, 514, 1280, 46);
   ctx.fillStyle = "rgba(11,42,66,0.55)"; ctx.font = "900 16px Arial"; ctx.textAlign = "center";
-  ctx.fillText("FROSTLINE ARENA", 545, 84);
+  ctx.fillStyle = "rgba(11,42,66,0.72)"; ctx.font = "900 27px Arial";
+  ctx.fillText("FROSTLINE CLAIM — AURORA CUP", 520, 92);
+  ctx.font = "900 16px Arial"; ctx.fillStyle = "rgba(146,64,14,0.85)";
+  ctx.fillText("CLAIMED ICE · 8 ENDS · 4 SHEETS · 6 SKIPS · 8 DRILLS · 8 SHOT CALLS", 520, 116);
   // Pebbled ice: thousands of deterministic frost dots + lane shading.
   ctx.fillStyle = "rgba(255,255,255,0.5)";
   for (let i = 0; i < 900; i++) { const x = (i * 137 + 29) % 1240 + 20, y = 64 + ((i * 89 + 13) % 432);
@@ -36,6 +41,36 @@ function drawIce(ctx, time) {
   const shine = 0.05 + 0.02 * Math.sin(time / 900);
   ctx.fillStyle = "rgba(255,255,255," + shine + ")";
   ctx.beginPath(); ctx.ellipse(700, 180, 520, 90, -0.08, 0, 7); ctx.fill();
+}
+function drawClaims(ctx, state) {
+  // Claimed lanes: translucent team strips with dashed borders under the stones.
+  const claims = state.match.claims || [];
+  for (const c of claims) {
+    ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r * 1.12, c.r * 0.66, 0, 0, 7);
+    ctx.fillStyle = TEAMS[c.team].colour + "2e"; ctx.fill();
+    ctx.strokeStyle = TEAMS[c.team].colour + "99"; ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const labelled = [false, false];
+  ctx.font = "900 13px Arial"; ctx.textAlign = "center";
+  for (const c of claims) {
+    if (labelled[c.team] || c.x < 520 || c.x > 760) continue;
+    labelled[c.team] = true;
+    ctx.fillStyle = TEAMS[c.team].dark;
+    ctx.fillText(TEAMS[c.team].name.toUpperCase() + " CLAIMED ICE", c.x, c.y - c.r * 0.72 - 6);
+  }
+}
+function drawDrillTarget(ctx, state) {
+  const drill = state.match.drill;
+  if (!drill || state.mode !== "practice") return;
+  const t = drill.target;
+  ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 7);
+  ctx.strokeStyle = "#b45309"; ctx.lineWidth = 4; ctx.setLineDash([10, 7]); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(t.x, t.y, 20, 0, 7);
+  ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = "#92400e"; ctx.font = "900 15px Arial"; ctx.textAlign = "center";
+  ctx.fillText("DRILL TARGET · 10 PTS", t.x, t.y + t.r + 24);
 }
 function drawLines(ctx) {
   ctx.lineWidth = 3; ctx.strokeStyle = "#2563eb";
@@ -69,7 +104,7 @@ function drawHouse(ctx) {
 }
 function drawBrushTrails(ctx, state) {
   for (const trail of state.brushTrails) {
-    ctx.strokeStyle = "rgba(255,255,255,0.98)"; ctx.lineWidth = 34; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(255,255,255,0.88)"; ctx.lineWidth = 26; ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.beginPath();
     trail.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
     ctx.stroke();
@@ -184,7 +219,9 @@ function drawHud(ctx, state) {
   panel(ctx, 676, 8, 586, 38);
   ctx.fillStyle = "#fff"; ctx.font = "bold 17px Arial";
   const lying = count.team < 0 ? "House empty" : TEAMS[count.team].name + " lying " + count.count;
-  ctx.fillText(lying + "   Stones left  Amber " + stonesLeft(m, 0) + " · Teal " + stonesLeft(m, 1), 692, 35);
+  const cc = claimCounts(m.claims || []);
+  ctx.fillText(lying + "  Stones " + stonesLeft(m, 0) + "·" + stonesLeft(m, 1) +
+    "  Claimed ice ●" + cc[0] + " ●" + cc[1], 692, 35);
   if (m.message) {
     ctx.fillStyle = "rgba(7,28,45,0.88)"; ctx.beginPath(); ctx.roundRect(492, 466, 560, 36, 10); ctx.fill();
     ctx.fillStyle = "#fef3c7"; ctx.font = "bold 17px Arial"; ctx.textAlign = "center";
@@ -192,25 +229,33 @@ function drawHud(ctx, state) {
   }
 }
 function drawShotPanel(ctx, state) {
-  panel(ctx, 18, 404, 452, 104);
+  panel(ctx, 18, 392, 500, 116);
   ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = "900 19px Arial";
-  ctx.fillText(state.phase === "aim" ? "SHOT: " + state.shotKind : "STONE RUNNING…", 36, 432);
+  ctx.fillText(state.phase === "aim" ? "SHOT: " + state.shotKind :
+    state.phase === "over" ? "MATCH OVER — AURORA CUP" : "STONE RUNNING…", 36, 420);
   ctx.font = "bold 16px Arial"; ctx.fillStyle = "#bae6fd";
-  ctx.fillText("Weight " + Math.round(state.power) + " — " + weightLabel(state.power), 36, 456);
-  ctx.fillText("Curl " + state.curlLabel + "   Sweep " + (state.sweeping ? "ON — line straightens" : "hold mouse / Shift"), 36, 480);
-  ctx.fillStyle = "#12344d"; ctx.fillRect(36, 488, 290, 12);
+  ctx.fillText("Weight " + Math.round(state.power) + " — " + weightLabel(state.power), 36, 444);
+  ctx.fillText("Curl " + state.curlLabel + "   Sweep " + (state.sweeping ? "ON" : "hold mouse / Shift"), 36, 466);
+  ctx.fillStyle = state.iceOwner === -1 || state.iceOwner === undefined ? "#bae6fd" :
+    state.iceOwner === state.currentTeam ? "#fde68a" : "#fca5a5";
+  ctx.font = "900 15px Arial";
+  ctx.fillText(state.iceLabel || "Claimed ice: own glide −28% · rival drag +55%", 36, 488);
+  ctx.fillStyle = "#12344d"; ctx.fillRect(36, 494, 290, 10);
   const grad = ctx.createLinearGradient(36, 0, 326, 0);
   grad.addColorStop(0, "#38bdf8"); grad.addColorStop(0.6, "#facc15"); grad.addColorStop(1, "#ef4444");
-  ctx.fillStyle = grad; ctx.fillRect(36, 488, 290 * state.power / 100, 12);
-  ctx.fillStyle = "#fff"; ctx.font = "bold 13px Arial";
-  ctx.fillText(state.modeLabel, 900, 535);
+  ctx.fillStyle = grad; ctx.fillRect(36, 494, 290 * state.power / 100, 10);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 13px Arial"; ctx.textAlign = "right";
+  ctx.fillText(state.modeLabel, 1264, 535); ctx.textAlign = "left";
 }
 export function drawScoreboard(ctx, state) {
   const m = state.match;
   ctx.fillStyle = "rgba(4,20,34,0.78)"; ctx.fillRect(0, 46, 1280, 468);
   panel(ctx, 300, 92, 680, 360);
   ctx.textAlign = "center"; ctx.fillStyle = "#fde68a"; ctx.font = "900 36px Arial";
-  ctx.fillText(m.phase === "matchOver" ? "MATCH RESULT" : "SCOREBOARD", 640, 142);
+  ctx.fillText(m.phase === "matchOver" ? "AURORA CUP RESULT" : "SCOREBOARD", 640, 142);
+  ctx.font = "bold 17px Arial"; ctx.fillStyle = "#bae6fd";
+  ctx.fillText((state.cupLabel || "Aurora Cup") + " · " + (state.sheetName || "") +
+    " · vs " + (state.skipName || ""), 640, 166);
   ctx.font = "bold 20px Arial"; ctx.fillStyle = "#fff";
   let header = "      ";
   for (let e = 1; e <= Math.max(m.totalEnds, m.byEnd.length); e++) header += " " + e;

@@ -1,19 +1,30 @@
-import { SHEET, TEAMS, clamp, weightLabel } from "./config.js";
+import { SHEET, TEAMS, SHEETS, SKIPS, CUP_STAGES, clamp, weightLabel } from "./config.js";
+import { iceFor, stampClaim, claimOwnerAt, pathClaimProfile } from "./claims.js";
 import { makeStone, launchStone, stepStone, collideStones, stoneOutOfPlay, failsHogLine, predictPath } from "./physics.js";
 import { createMatch, teamToThrow, scoreEnd, advanceEnd, endComplete, inFreeGuardZone, practicePoints } from "./match.js";
 import { chooseAiShot, aiShouldSweep, describeSituation } from "./ai.js";
 import { RinkAudio } from "./audio.js";
 import { ShotInput } from "./input.js";
 import { drawRink } from "./render.js";
-import { showcaseScene, practiceSetup } from "./shots.js";
-// Frostline Curling Clash — complete original curling match game.
-// Modes: Vs AI (Club/Pro/World skip), 2-player hotseat, practice challenges.
-// Rules: 8 stones a side per end, hammer alternates to the team that did not
-// score, free-guard-zone protection, hog-line and back-line removal, counting
-// stones measured to the button. Shots: draw, guard, takeout, freeze, raise,
-// peel — predicted curl path, in-turn/out-turn curl, sweeping that straightens
-// the line and carries weight, elastic stone collisions, synthesised rink
-// sound. Game loop and shot flow: aim, release, sweep, collide, score the end.
+import { showcaseScene, practiceSetup, drillScore } from "./shots.js";
+// FROSTLINE CLAIM — Aurora Cup Curling, by Frostline Curling Club.
+// THE MECHANIC — Claimed Ice: a stone that comes to rest past the near hog
+// line claims the lane it travelled, painted in its team colour for the rest
+// of the end. On your OWN claimed ice you glide (28% less friction) and only
+// your team may sweep there (owner sweep cuts friction to ~1/3 of normal).
+// On RIVAL claimed ice you drag (55% more friction) and sweeping is denied.
+// Taking out the stone does not take its ice. Shot calls built on it:
+// Claim Draw (ride your lane) and Break the Claim (punch through theirs).
+// MODES: Aurora Cup vs AI (Quarterfinal -> Semifinal -> Final -> Champion,
+// win to advance), 2-player hotseat, 8 scored drills. 4 sheets (Aurora,
+// Glacier, Slate, Midnight) really change friction, curl and claim strength.
+// 6 named rival skips (Voss, Thorne, Halvorsen, Reyes, Tanabe, Kessler) each
+// play their own aggression / accuracy / guard bias and read the claimed ice.
+// RULES: 8 stones a side per end, 4/8/10 ends, hammer to the team that did
+// not score, free-guard-zone, hog/back-line removal, counting stones to the
+// button, extra end if tied. 8 shot calls: Draw, Guard, Takeout, Freeze,
+// Raise, Peel, Claim Draw, Break the Claim. Predicted path already bends
+// through claimed ice; synthesised rink sound; keyboard + mouse.
 const canvas = document.getElementById("rink");
 const ctx = canvas.getContext("2d");
 const audio = new RinkAudio();
@@ -21,7 +32,9 @@ const state = { match: createMatch(8), phase: "aim", currentTeam: 0, activeStone
   preview: [], brushTrails: [], particles: [], sweeping: false, paused: false,
   speed: 1, showAim: true, showBoard: false, shotKind: "Draw", power: 54,
   curlLabel: "In-turn", modeLabel: "Vs AI · Pro · 8 ends", aiTarget: null, aiShot: null,
-  aiTimer: 0, endTimer: 0, guardSnapshot: [] };
+  aiTimer: 0, endTimer: 0, guardSnapshot: [], cupStage: 0, mode: "ai",
+  sheetName: SHEETS[0].name, skipName: SKIPS[0].name, cupLabel: CUP_STAGES[0],
+  iceLabel: "", iceOwner: -1 };
 const input = new ShotInput(canvas, {
   canAim: () => state.phase === "aim" && isHumanTurn(),
   onRelease: () => releaseShot(),
@@ -29,6 +42,13 @@ const input = new ShotInput(canvas, {
   onRestart: () => newMatch(), onFirstTouch: () => audio.ensure() });
 function mode() { return document.getElementById("mode").value; }
 function difficulty() { return Number(document.getElementById("difficulty").value); }
+function sheet() { return SHEETS[Number(document.getElementById("sheet").value)] || SHEETS[0]; }
+function skip() { return SKIPS[Number(document.getElementById("skip").value)] || SKIPS[0]; }
+function iceFnFor(team) {
+  const sh = sheet();
+  return (x, y) => { const ice = iceFor(state.match.claims, x, y, team, sh);
+    return { ...ice, frictionMul: ice.frictionMul * sh.friction, curlMul: sh.curl }; };
+}
 function isHumanTurn() {
   if (mode() === "hotseat" || mode() === "practice") return true;
   return state.currentTeam === 0;
@@ -36,6 +56,7 @@ function isHumanTurn() {
 function newMatch() {
   audio.ensure(); audio.ui();
   state.match = createMatch(Number(document.getElementById("ends").value));
+  state.mode = mode();
   state.brushTrails = []; state.particles = []; state.activeStone = null;
   state.phase = "aim"; state.showBoard = false; state.aiShot = null;
   if (mode() === "practice") practiceSetup(state.match, 1);
@@ -48,11 +69,11 @@ function beginTurn() {
   if (mode() === "practice") { state.currentTeam = 0; state.phase = "aim"; refreshAim(); return; }
   state.currentTeam = teamToThrow(m); state.phase = "aim"; state.aiShot = null; state.aiTarget = null;
   if (!isHumanTurn()) {
-    state.aiShot = chooseAiShot(m, state.currentTeam, difficulty());
+    state.aiShot = chooseAiShot(m, state.currentTeam, difficulty(), Math.random, skip());
     state.aiTarget = state.aiShot.target; state.shotKind = state.aiShot.kind;
     input.angle = state.aiShot.angle; input.power = state.aiShot.power; input.curl = state.aiShot.curl;
     m.lastShot = state.aiShot.kind;
-    m.message = "Teal skip calls " + state.aiShot.kind + " — " + describeSituation(m, state.currentTeam);
+    m.message = skip().name + " calls " + state.aiShot.kind + " — " + describeSituation(m, state.currentTeam);
     state.aiTimer = 1.15;
   } else {
     state.shotKind = guessShotKind();
@@ -61,12 +82,15 @@ function beginTurn() {
   refreshAim();
 }
 function guessShotKind() {
-  if (input.power > 76) return "Takeout";
+  const profile = pathClaimProfile(state.match.claims, state.preview || [], state.currentTeam);
+  if (input.power > 76) return profile.rival >= 3 ? "Break the Claim" : "Takeout";
   if (input.power < 44) return "Guard";
+  if (profile.own >= 3 && profile.own > profile.rival) return "Claim Draw";
+  if (profile.rival >= 3) return "Break the Claim";
   return "Draw";
 }
 function refreshAim() {
-  state.preview = predictPath(input.angle, input.power, input.curl);
+  state.preview = predictPath(input.angle, input.power, input.curl, false, iceFnFor(state.currentTeam), state.currentTeam);
   state.power = input.power; state.curlLabel = input.curlLabel();
   if (isHumanTurn()) state.shotKind = guessShotKind();
 }
@@ -101,9 +125,12 @@ function settleShot() {
     stone.removed = true; m.message = "Hogged! The stone never crossed the far hog line";
   }
   applyFreeGuardZone(stone);
+  // Claimed Ice: every stone that came to rest in play claims its lane.
+  for (const s of m.stones)
+    if (!s.removed && !s.claimed && s.crossedHog) { stampClaim(m.claims, s); s.claimed = true; }
   state.activeStone = null; state.aiShot = null;
   if (mode() === "practice") {
-    const pts = stone && !stone.removed ? practicePoints(stone) : 0;
+    const pts = drillScore(m, stone);
     m.practiceScore += pts; m.practiceRound++;
     m.message = "Practice +" + pts + " pts (total " + m.practiceScore + ") — next challenge";
     if (pts >= 6) audio.score();
@@ -131,12 +158,25 @@ function applyFreeGuardZone(shooter) {
 }
 function stepPhysics(dt) {
   const m = state.match;
-  const aiSweep = state.aiShot && state.activeStone && aiShouldSweep(state.activeStone, state.aiShot);
+  const activeIce = state.activeStone ?
+    iceFor(m.claims, state.activeStone.x, state.activeStone.y, state.activeStone.team, sheet()) :
+    { owner: -1, label: "" };
+  state.iceOwner = activeIce.owner;
+  state.iceLabel = state.phase === "running" && state.activeStone ?
+    (activeIce.owner === -1 ? "Neutral ice — standard sweep" :
+     activeIce.owner === state.activeStone.team ?
+       "OWN CLAIMED ICE — glide −28%, owner sweep ON" :
+       "RIVAL CLAIMED ICE — drag +55%, sweep DENIED") :
+    "Claimed ice: own glide −28% · rival drag +55% · owner-only sweep";
+  const aiSweep = state.aiShot && state.activeStone &&
+    aiShouldSweep(state.activeStone, state.aiShot, activeIce.owner);
   state.sweeping = state.phase === "running" && (input.sweeping || aiSweep);
   let maxSpeed = 0;
   for (const s of m.stones) {
     const swept = state.sweeping && s === state.activeStone;
-    maxSpeed = Math.max(maxSpeed, stepStone(s, dt, swept));
+    const ice = iceFnFor(s.team)(s.x, s.y);
+    if (s.moving && Math.hypot(s.vx, s.vy) > 60) s.claimed = false;
+    maxSpeed = Math.max(maxSpeed, stepStone(s, dt, swept, ice));
   }
   for (let i = 0; i < m.stones.length; i++)
     for (let j = i + 1; j < m.stones.length; j++)
@@ -183,15 +223,21 @@ function frame(now) {
         state.showBoard = false;
         const next = advanceEnd(state.match);
         if (next !== "over") { state.brushTrails = []; beginTurn(); }
-        else { state.phase = "over"; audio.crowd(); }
+        else { state.phase = "over"; audio.crowd();
+          if (mode() === "ai" && state.match.winner === 0 && state.cupStage < 3) {
+            state.cupStage++;
+            state.match.message += " — advance to the " + CUP_STAGES[state.cupStage];
+          } }
       }
     }
     for (const p of state.particles) { p.x += p.vx * rawDt; p.y += p.vy * rawDt; p.life -= rawDt; }
     state.particles = state.particles.filter(p => p.life > 0);
   }
-  state.modeLabel = (mode() === "ai" ? "Vs AI" : mode() === "hotseat" ? "2 Players" : "Practice") +
-    " · " + ["Club", "Pro", "World"][difficulty()] + " · " + state.match.totalEnds + " ends" +
-    (mode() === "practice" ? " · Practice pts " + state.match.practiceScore : "");
+  state.mode = mode(); state.sheetName = sheet().name; state.skipName = skip().name;
+  state.cupLabel = CUP_STAGES[Math.min(state.cupStage, 3)];
+  state.modeLabel = state.cupLabel + " · " + sheet().name + " (" + sheet().note + ") · vs " +
+    skip().name + " (" + skip().style + ") · " + state.match.totalEnds + " ends" +
+    (mode() === "practice" ? " · Drill pts " + state.match.practiceScore : "");
   drawRink(ctx, state, now);
   requestAnimationFrame(frame);
 }
@@ -202,7 +248,7 @@ document.getElementById("speedBtn").onclick = e => {
   state.speed = state.speed >= 3 ? 1 : state.speed + 1;
   e.target.textContent = "Speed " + state.speed + "×";
 };
-for (const id of ["mode", "ends", "difficulty"])
+for (const id of ["mode", "ends", "difficulty", "sheet", "skip"])
   document.getElementById(id).onchange = newMatch;
 // Screenshot / demo presets: ?shot=1..4 renders a real mid-game scene.
 const shotParam = new URLSearchParams(location.search).get("shot");
@@ -210,13 +256,16 @@ if (shotParam) {
   document.body.classList.add("shot");
   const kind = Number(shotParam);
   const runner = showcaseScene(state.match, kind);
-  state.currentTeam = 0; state.phase = kind === 3 ? "running" : "aim";
-  state.activeStone = runner; state.sweeping = kind === 3; input.sweeping = kind === 3;
+  state.currentTeam = 0; state.phase = kind === 2 ? "running" : "aim";
+  state.activeStone = runner; state.sweeping = kind === 2; input.sweeping = kind === 2;
+  if (kind === 3) { document.getElementById("mode").value = "practice";
+    document.getElementById("sheet").value = "1"; state.mode = "practice"; }
+  if (kind === 4) state.cupStage = 2;
   state.brushTrails = [[{x:400,y:368},{x:540,y:352},{x:680,y:334},{x:800,y:308},{x:900,y:292}],
                        [{x:860,y:238},{x:940,y:240},{x:1012,y:258}],
                        [{x:520,y:196},{x:660,y:206},{x:790,y:228}]];
-  input.power = kind === 2 ? 82 : 54; input.curl = 1.0; input.angle = kind === 2 ? -0.045 : 0.01;
-  state.shotKind = kind === 2 ? "Takeout" : "Draw";
+  input.power = kind === 3 ? 44 : 54; input.curl = 1.0; input.angle = kind === 3 ? -0.07 : 0.01;
+  state.shotKind = kind === 2 ? "Claim Draw" : kind === 3 ? "Claim Draw" : "Draw";
   if (kind === 4) { state.phase = "over"; state.showBoard = true; }
   refreshAim();
 } else newMatch();

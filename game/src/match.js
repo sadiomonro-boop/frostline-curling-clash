@@ -3,7 +3,8 @@ import { SHEET, TEAMS, TUNING } from "./config.js";
 export function createMatch(totalEnds = 8) {
   return { totalEnds, end: 1, hammer: 1, scores: [0, 0], byEnd: [],
     stones: [], thrown: [0, 0], turn: 0, phase: "aim", message: "",
-    winner: -1, practiceScore: 0, practiceRound: 1, lastShot: "Draw" };
+    winner: -1, practiceScore: 0, practiceRound: 1, lastShot: "Draw",
+    claims: [], drill: null };
 }
 export function teamToThrow(match) {
   const first = 1 - match.hammer, total = match.thrown[0] + match.thrown[1];
@@ -56,7 +57,7 @@ export function advanceEnd(match) {
   match.end++; resetEnd(match); return "next";
 }
 export function resetEnd(match) {
-  match.stones = []; match.thrown = [0, 0]; match.phase = "aim";
+  match.stones = []; match.thrown = [0, 0]; match.phase = "aim"; match.claims = [];
 }
 export function endComplete(match) {
   return match.thrown[0] >= TUNING.stonesPerEnd && match.thrown[1] >= TUNING.stonesPerEnd;

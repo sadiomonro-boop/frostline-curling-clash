@@ -9,13 +9,16 @@ export function launchStone(stone, angle, power, curl) {
   stone.vx = Math.cos(angle) * speed; stone.vy = Math.sin(angle) * speed;
   stone.spin = curl; stone.moving = true; stone.crossedHog = false;
 }
-export function stepStone(stone, dt, sweeping) {
+export function stepStone(stone, dt, sweeping, ice = {}) {
   if (!stone.moving || stone.removed) return 0;
   const speed = Math.hypot(stone.vx, stone.vy);
   if (speed < TUNING.stopSpeed) { stone.moving = false; stone.vx = stone.vy = 0; return 0; }
   const ux = stone.vx / speed, uy = stone.vy / speed;
-  const friction = sweeping ? TUNING.sweepFriction : TUNING.friction;
-  const curlScale = (sweeping ? 0.32 : 1) * clamp(1.25 - speed / 620, 0.18, 1);
+  // Claimed Ice + sheet: ice.frictionMul / sweepMul / curlMul scale the run.
+  const friction = (sweeping ? TUNING.sweepFriction * (ice.sweepMul ?? 1)
+                             : TUNING.friction) * (ice.frictionMul ?? 1);
+  const curlScale = (sweeping ? 0.32 : 1) * (ice.curlMul ?? 1) *
+    clamp(1.25 - speed / 620, 0.18, 1);
   const lateral = stone.spin * TUNING.curlAccel * curlScale;
   stone.vx += (-uy * lateral - ux * friction) * dt;
   stone.vy += (ux * lateral - uy * friction) * dt;
@@ -52,11 +55,11 @@ export function stoneOutOfPlay(stone) {
 export function failsHogLine(stone) {
   return !stone.moving && !stone.crossedHog && !stone.hitStone && stone.x < SHEET.hogFarX;
 }
-export function predictPath(angle, power, curl, sweeping = false) {
-  const ghost = makeStone(0, -1); launchStone(ghost, angle, power, curl);
+export function predictPath(angle, power, curl, sweeping = false, iceFn = null, team = 0) {
+  const ghost = makeStone(team, -1); launchStone(ghost, angle, power, curl);
   const points = [];
   for (let i = 0; i < 520 && ghost.moving; i++) {
-    stepStone(ghost, 1 / 60, sweeping);
+    stepStone(ghost, 1 / 60, sweeping, iceFn ? iceFn(ghost.x, ghost.y) : {});
     if (i % 7 === 0) points.push({ x: ghost.x, y: ghost.y });
     if (ghost.x > SHEET.backX + 30) break;
   }
